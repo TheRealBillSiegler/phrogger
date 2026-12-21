@@ -20,9 +20,13 @@
       out.gain.value = muted ? 0 : 0.5;
       out.connect(ac.destination);
       theremin();
+      ac.onstatechange = soundLabel;
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
   }
+  // Browsers may hold sound back until the visitor clicks, taps or presses a key.
+  const blocked = () => !muted && ac?.state !== 'running';
+  function soundLabel() { $('mute').textContent = muted ? 'Unmute' : blocked() ? 'Turn on sound' : 'Mute'; }
   function tone(type, from, to, len, vol = 0.2, at = 0) {
     if (!ac) return;
     const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + at;
@@ -55,7 +59,7 @@
   let beat = -1;
   function music() {
     if (!lead) return;
-    const on = mode === 'play' && g.state === 'play';
+    const on = mode === 'title' || (mode === 'play' && g.state === 'play');
     leadVol.gain.setTargetAtTime(on ? 0.05 : 0, ac.currentTime, 0.3);
     const b = Math.floor(time / 1.1);
     if (b !== beat) { beat = b; lead.frequency.setTargetAtTime(TUNE[b % TUNE.length] * (g.alarm ? 2 : 1), ac.currentTime, 0.18); }
@@ -258,9 +262,11 @@
   }
   function pause() { if (mode === 'play') show('paused'); else if (mode === 'paused') go(); }
   function mute() {
+    if (blocked()) return wake();
     muted = !muted;
     if (out) out.gain.value = muted ? 0 : 0.5;
-    $('mute').textContent = muted ? 'Unmute' : 'Mute';
+    wake();
+    soundLabel();
     try { localStorage.setItem('phrogger.mute', muted ? '1' : '0'); } catch {}
   }
   const move = (d) => { if (mode === 'play') G.hop(g, d); };
@@ -276,7 +282,12 @@
   $('go').onclick = go;
   $('pause').onclick = pause;
   $('mute').onclick = mute;
-  $('mute').textContent = muted ? 'Unmute' : 'Mute';
+  for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+    addEventListener(type, (e) => {
+      // The sound button and M do their own waking, so one press never starts and mutes at once.
+      if (e.code !== 'KeyM' && !$('mute').contains(e.target)) wake();
+    }, true);
+  }
   for (const b of document.querySelectorAll('#pad button')) b.addEventListener('pointerdown', (e) => { e.preventDefault(); move(b.dataset.d); });
   let from = null; // swipe to steer, tap to hop forward
   canvas.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
@@ -287,7 +298,10 @@
     if (Math.hypot(x, y) < 14) move('up');
     else move(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') show('paused'); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) ac?.suspend(); else if (ac) wake();
+    if (document.hidden && mode === 'play') show('paused');
+  });
   addEventListener('blur', () => { if (mode === 'play') show('paused'); });
 
   // Field guide pictures use the same sprites as the game.
@@ -312,6 +326,8 @@
     size();
     if (saved?.g?.houses) { g = saved.g; show(saved.over ? 'over' : 'paused'); } else show('title');
     draw(); hud();
+    wake();
+    soundLabel();
     requestAnimationFrame(frame);
   }
   if (hot?.ready) hot.ready(start); else start(hot?.data);
