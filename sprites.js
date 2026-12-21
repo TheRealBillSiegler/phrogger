@@ -51,6 +51,10 @@
         if (!them) { oval(c, x, y - 0.02, 0.055, 0.065, INK); oval(c, x - 0.03, y - 0.05, 0.02, 0.02, CREAM); }
       }
     }
+    if (!them) { // your beanie
+      box(c, -0.13, -0.13, 0.26, 0.19, [0.03, 0.03, 0.12, 0.12], '#2f4858', 0.035);
+      oval(c, 0, 0.07, 0.05, 0.05, CREAM, 0.025);
+    }
     if (mode === 'scream') oval(c, 0, -0.04, 0.09, 0.13, INK);
     c.restore();
   }
@@ -158,7 +162,7 @@
 
   function ground(c) {
     const W = 13;
-    // riverbank and beds
+    // riverbank and houses
     c.fillStyle = '#4c5a2a'; c.fillRect(0, 0, W, 1);
     // river
     const river = c.createLinearGradient(0, 1, 0, 6);
@@ -187,7 +191,7 @@
     c.setLineDash([0.5, 0.5]); c.beginPath();
     for (const y of [8, 9, 10, 11]) { c.moveTo(0.25, y); c.lineTo(W, y); }
     c.stroke(); c.setLineDash([]);
-    // hedge between beds
+    // hedge between houses
     for (const x of [1, 2, 4, 5, 7, 8, 10, 11]) {
       oval(c, x + 0.5, 0.55, 0.56, 0.47, '#1d3520');
       oval(c, x + 0.42, 0.42, 0.42, 0.32, '#2f5230');
@@ -195,15 +199,66 @@
     }
   }
 
-  function bed(c, x) {
-    box(c, x + 0.06, 0.04, 0.88, 0.94, 0.1, '#5f3620', 0.045);
-    box(c, x + 0.13, 0.1, 0.74, 0.82, 0.07, CREAM);
-    box(c, x + 0.19, 0.13, 0.62, 0.24, 0.09, '#fff', 0.025);
-  }
-  function blanket(c, x) {
-    box(c, x + 0.12, 0.5, 0.76, 0.43, 0.06, '#c92a1e', 0.035);
-    box(c, x + 0.12, 0.5, 0.76, 0.11, 0.04, '#ffb84d');
+  function house(c, h, time) {
+    const x = h.x, lit = h.turned > 0 ? POD_LIGHT : '#ffd672';
+    box(c, x + 0.1, 0.4, 0.8, 0.57, 0.03, CREAM, 0.045);
+    box(c, x + 0.62, 0.43, 0.26, 0.52, 0.02, '#d5bd8d');
+    shape(c, '#c92a1e', () => { c.moveTo(x + 0.01, 0.53); c.lineTo(x + 0.5, 0.03); c.lineTo(x + 0.99, 0.53); c.closePath(); }, 0.045);
+    oval(c, x + 0.5, 0.35, 0.16, 0.13, INK); // attic window: that's where you live
+    if (h.hidden && time % 3.1 > 0.15) for (const s of [-1, 1]) oval(c, x + 0.5 + s * 0.065, 0.35, 0.045, 0.05, '#ff9a3a');
+    for (const w of [0.2, 0.62]) box(c, x + w, 0.6, 0.18, 0.15, 0.02, lit, 0.03);
+    box(c, x + 0.36, 0.84, 0.28, 0.1, 0.02, h.pod && h.pod.age > 0.5 ? '#a6e84a' : INK, 0.02); // cellar
   }
 
-  root.Sprites = { frog, pod, coffee, vehicle, log, raft, ground, bed, blanket, INK, CREAM };
+  function owner(c, them, up, blink) { // a homeowner, seen from the front
+    const skin = them ? '#9fc07c' : '#e8a95c';
+    box(c, -0.24, 0.12, 0.48, 0.4, [0.16, 0.16, 0, 0], them ? '#56704a' : '#b5483a', 0.035);
+    oval(c, 0, 0.02, 0.24, 0.17, skin, 0.035);
+    for (const s of [-1, 1]) {
+      oval(c, s * 0.13, -0.12, 0.09, 0.09, blink ? skin : CREAM, 0.03);
+      if (!them && !blink) oval(c, s * 0.13, -0.12 - (up ? 0.04 : 0), 0.04, 0.045, INK);
+    }
+    c.strokeStyle = INK; c.lineWidth = 0.03; c.beginPath();
+    if (them || up) { c.moveTo(-0.09, 0.08); c.lineTo(0.09, 0.08); } else c.arc(0, 0.02, 0.11, 0.5, Math.PI - 0.5);
+    c.stroke();
+  }
+
+  // What a house's own cameras show you: attic, living room, cellar. Fits 2.5 x 2.
+  function feed(c, h, n, time) {
+    c.save();
+    c.beginPath(); c.roundRect(0, 0, 2.5, 2, 0.12); c.clip();
+    if (!h.hidden && !h.turned) { // no signal
+      c.fillStyle = '#3d4a4b'; c.fillRect(0, 0, 2.5, 2);
+      const tick = Math.floor(time * 9);
+      for (let i = 0; i < 26; i++) {
+        c.fillStyle = i % 2 ? 'rgba(205,225,215,.22)' : 'rgba(16,24,26,.35)';
+        c.fillRect(((i * 0.71 + tick * 0.37) % 2.8) - 0.3, (i * 0.31 + tick * 0.13) % 2, 0.55, 0.05);
+      }
+    } else {
+      const them = h.turned > 0, up = h.doubt > 0.05;
+      c.fillStyle = them ? '#5d7a55' : '#5f8c88'; c.fillRect(0, 0, 2.5, 2);
+      c.fillStyle = '#241318'; c.fillRect(0, 0, 2.5, 0.36);
+      if (h.hidden) for (const s of [-1, 1]) oval(c, 1.6 + s * 0.09, 0.19, 0.06, 0.07, '#ff9a3a');
+      box(c, 0.32, 0.72, 1.86, 0.56, 0.12, '#7a4a2a', 0.04);
+      [0.85, 1.65].forEach((x, i) => { c.save(); c.translate(x, 0.84); owner(c, them, up, !them && (time + i) % 3.7 < 0.15); c.restore(); });
+      box(c, 0.24, 1.08, 2.02, 0.26, 0.08, '#94603a', 0.04);
+      c.fillStyle = '#1a1015'; c.fillRect(0, 1.36, 2.5, 0.64);
+      if (h.pod) { c.save(); c.translate(1.25, 1.69); c.scale(0.72, 0.72); pod(c, h.pod.age, time); c.restore(); }
+      if (h.doubt > 0) { // how close they are to finding you
+        const m = Math.ceil(h.doubt / 0.34);
+        for (let i = 0; i < m; i++) oval(c, 2.3 - i * 0.24, 0.18, 0.09, 0.09, '#ff3b26', 0.02);
+      }
+      c.fillStyle = 'rgba(10,20,20,.16)';
+      for (let y = 0; y < 2; y += 0.16) c.fillRect(0, y, 2.5, 0.06);
+    }
+    c.fillStyle = CREAM; c.font = '700 .42px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(n, 0.12, 0.2);
+    c.restore();
+    if (h.pod || h.turned) {
+      c.strokeStyle = h.turned || h.pod.age > 0.6 ? '#ff3b26' : POD_LIGHT; c.lineWidth = 0.09;
+      c.beginPath(); c.roundRect(0.04, 0.04, 2.42, 1.92, 0.1); c.stroke();
+    }
+  }
+
+  root.Sprites = { frog, pod, coffee, vehicle, log, raft, ground, house, feed, INK, CREAM };
 })(this);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Phrogger</title>
-<meta name="claude:search" content="An arcade road-and-river crossing game in the style of Frogger, crossed with a 1950s body-snatching pod B-movie. The player hops an orange frog past cars, logs and seed pods into five beds while staying awake and avoiding green copies. Bright yellow and red movie-poster look; keyboard, swipe or on-screen pad.">
+<meta name="claude:search" content="An arcade road-and-river crossing game in the style of Frogger, crossed with phrogging and a 1950s body-snatching pod B-movie. The player hops an orange frog past cars, logs and seed pods to hide in five houses, watches the families on camera feeds, and stays awake while green copies patrol. Bright yellow and red movie-poster look; keyboard, swipe or on-screen pad.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Bowlby+One&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -12,21 +12,22 @@
 <main>
   <header>
     <h1>Phrogger</h1>
-    <p class="line">They look like frogs. They hop like frogs. They are not frogs.</p>
+    <p class="line">You’re living in their walls. Something else is moving in too.</p>
   </header>
   <section id="cabinet" aria-label="Game">
     <dl id="stats">
       <div><dt>Score</dt><dd id="score">0</dd></div>
       <div><dt>Best</dt><dd id="hi">0</dd></div>
       <div><dt>Night</dt><dd id="night">1</dd></div>
-      <div><dt>Frogs</dt><dd id="lives">3</dd></div>
+      <div><dt>Lives</dt><dd id="lives">3</dd></div>
     </dl>
     <div id="meter"><span>Awake</span><div><i id="awake"></i></div></div>
+    <canvas id="feeds" role="img" aria-label="Camera feeds from the five houses"></canvas>
     <div id="stage">
-      <canvas id="screen" tabindex="-1" role="img" aria-label="A road and a river between you and five beds"></canvas>
+      <canvas id="screen" tabindex="-1" role="img" aria-label="A road and a river between you and five houses"></canvas>
       <div id="card">
-        <h2 id="cardhead">Don’t fall asleep</h2>
-        <p id="cardtext">Get five frogs across town and into bed before the pods get to them.</p>
+        <h2 id="cardhead">They don’t know you’re here</h2>
+        <p id="cardtext">Sneak into five houses, live in the walls, and watch the families on their own cameras. Something is wrong with some of them.</p>
         <button id="go">Start</button>
       </div>
     </div>
@@ -44,12 +45,13 @@
     <div id="say" role="status"></div>
   </section>
   <ul aria-label="How to play">
-    <li><canvas data-s="frog" aria-hidden="true"></canvas><span><b>You are orange</b>Fill all five beds to survive the night. Anything green is trouble.</span></li>
+    <li><canvas data-s="frog" aria-hidden="true"></canvas><span><b>You’re the phrog</b>You live secretly in other people’s houses. Hide in all five to survive the night.</span></li>
+    <li><canvas data-s="camera" aria-hidden="true"></canvas><span><b>Watch their cameras</b>Each house you’re in gives you its feed. See a pod in the cellar? Hop back in and squash it, or the family gets replaced.</span></li>
+    <li><canvas data-s="copy" aria-hidden="true"></canvas><span><b>Pod copies watch for movement</b>Hop in their gaze and they scream and chase you, and traffic speeds up. Sit still and they stroll by.</span></li>
     <li><canvas data-s="coffee" aria-hidden="true"></canvas><span><b>Stay awake</b>Coffee helps. Nod off and a copy takes your place.</span></li>
-    <li><canvas data-s="phrog" aria-hidden="true"></canvas><span><b>Phrogs watch for movement</b>Hop in their gaze and they scream, chase you and speed up traffic. Sit still and they stroll by.</span></li>
-    <li><canvas data-s="pod" aria-hidden="true"></canvas><span><b>Squash pods early</b>Hop on them, or up into a bed that has one. Ripe pods replace the sleeper.</span></li>
-    <li><canvas data-s="truck" aria-hidden="true"></canvas><span><b>Pod trucks</b>They drop fresh pods on the middle verge.</span></li>
+    <li><canvas data-s="truck" aria-hidden="true"></canvas><span><b>Pod trucks</b>They drop pods on the middle verge. Hop on them before they hatch.</span></li>
     <li><canvas data-s="raft" aria-hidden="true"></canvas><span><b>River pods</b>Safe to ride until they tremble. Then they open.</span></li>
+    <li class="wide"><span><b>Don’t get found</b>Every scream, and every thump on a roof you’re already under, makes owners suspicious. Three red dots on a feed and you’re out.</span></li>
   </ul>
 </main>
 <script src="game.js"></script>

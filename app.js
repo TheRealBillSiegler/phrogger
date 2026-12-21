@@ -76,19 +76,21 @@
     asleep: () => [330, 262, 208, 156].forEach((f, i) => tone('sine', f, f * 0.94, 0.4, 0.25, i * 0.25)),
     lost: () => { tone('sawtooth', 500, 90, 0.8, 0.15); hiss(0.3, 600); },
     hatch: () => { hiss(0.3, 1200, 0.25); tone('sine', 90, 260, 0.4, 0.25); },
-    podbed: () => tone('sine', 120, 210, 0.5, 0.22),
+    podhouse: () => tone('sine', 120, 210, 0.5, 0.22),
+    evicted: () => [440, 330, 220].forEach((f, i) => tone('square', f, f, 0.14, 0.12, i * 0.13)),
     drop: () => tone('sine', 200, 80, 0.2, 0.2),
   };
 
   // ---- reacting to the game ----
   const NOTES = {
-    podbed: 'There is a pod by a bed. Kick it!',
+    podhouse: 'Camera feed: there’s a pod in a cellar!',
     scream: 'You’ve been spotted. Run!',
-    lost: 'That sleeper isn’t the same frog any more',
+    lost: 'That family isn’t the family any more',
+    evicted: 'The owners found you. That hideout’s gone.',
     splat: 'Flattened', splash: 'Lost to the river', swallowed: 'Swallowed by a pod',
     snatched: 'They got you', asleep: 'You fell asleep',
-    clear: 'All five are safe. For tonight.',
-    life: 'Extra frog',
+    clear: 'Five houses, and nobody knows. Yet.',
+    life: 'Extra life',
   };
   function burst(x, y, colors, n = 14) {
     for (let i = 0; i < n; i++) {
@@ -100,7 +102,11 @@
   function react() {
     for (const e of g.events) {
       SOUND[e.type]?.();
-      if (NOTES[e.type]) { note = { text: NOTES[e.type], t: 2.2 }; $('say').textContent = NOTES[e.type]; }
+      if (NOTES[e.type]) { 
+        const n = g.houses.findIndex((h) => h.x === e.x) + 1;
+        const text = e.type === 'podhouse' ? `Camera ${n}: there’s a pod in the cellar!` : NOTES[e.type];
+        note = { text, t: 2.4 }; $('say').textContent = text;
+      }
       if (e.type === 'level') note = { text: 'Night ' + g.level, t: 2 };
       if (['squash', 'hatch', 'lost', 'swallowed'].includes(e.type)) burst(e.x, e.row, GOO);
       if (e.type === 'splash') burst(e.x, e.row, ['#b4e2ce', '#e9fbf2']);
@@ -142,10 +148,8 @@
     c.scale(T, T);
     if (shake > 0) c.translate((Math.random() - 0.5) * shake * 0.3, (Math.random() - 0.5) * shake * 0.3);
 
-    for (const b of g.beds) {
-      S.bed(c, b.x);
-      if (b.frog) { at(b.x + 0.5, 0.45, () => { c.scale(0.85, 0.85); S.frog(c, 'asleep'); }); S.blanket(c, b.x); }
-      if (b.pod) at(b.x + 0.72, 0.62, () => S.pod(c, b.pod.age, time));
+    for (const b of g.houses) {
+      S.house(c, b, time);
     }
     for (const l of g.lanes) for (const i of l.items) {
       if (i.x > 13.9 || i.x + l.len < -0.9) continue;
@@ -157,7 +161,7 @@
     }
     for (const d of g.pods) at(d.x + 0.5, d.row + 0.5, () => S.pod(c, d.age, time));
     if (g.coffee && (g.coffee.t > 3 || time % 0.4 > 0.15)) at(g.coffee.x + 0.5, g.coffee.row + 0.55, () => S.coffee(c, time));
-    for (const f of g.phrogs) {
+    for (const f of g.copies) {
       at(f.x + 0.5, f.row + 0.5, () => {
         if (!g.alarm) { // the stretch it can see
           c.fillStyle = 'rgba(214,240,120,.3)';
@@ -180,7 +184,15 @@
       c.fillStyle = S.CREAM; c.fillText(note.text, 6.5, y + 0.42); c.globalAlpha = 1;
     }
   }
+  const feeds = $('feeds'), fc = feeds.getContext('2d');
+  function drawFeeds() {
+    const k = feeds.width / 13;
+    fc.setTransform(k, 0, 0, k, 0, 0);
+    fc.clearRect(0, 0, 13, 2);
+    g.houses.forEach((h, i) => { fc.save(); fc.translate(i * 2.625, 0); S.feed(fc, h, i + 1, calm.matches ? 0 : time); fc.restore(); });
+  }
   function hud() {
+    drawFeeds();
     const set = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
     set('score', g.score.toLocaleString()); set('hi', hi.toLocaleString());
     set('night', String(g.level)); set('lives', String(g.lives));
@@ -194,6 +206,8 @@
     dpr = Math.min(devicePixelRatio || 1, 2);
     T = w / 13;
     canvas.width = canvas.height = Math.round(w * dpr);
+    feeds.width = canvas.width;
+    feeds.height = Math.round(canvas.width * 2 / 13);
     ground = document.createElement('canvas');
     ground.width = ground.height = canvas.width;
     const k = ground.getContext('2d');
@@ -230,9 +244,9 @@
     $('pause').disabled = m === 'title' || m === 'over';
     if (m === 'play') { canvas.focus({ preventScroll: true }); return; }
     const over = m === 'over';
-    $('cardhead').textContent = m === 'title' ? 'Don’t fall asleep' : over ? 'You’re one of them now' : 'Paused';
-    $('cardtext').textContent = m === 'title' ? 'Get five frogs across town and into bed before the pods get to them.'
-      : over ? `You lasted ${g.level} ${g.level === 1 ? 'night' : 'nights'}, tucked in ${g.saved} ${g.saved === 1 ? 'frog' : 'frogs'} and scored ${g.score.toLocaleString()}.`
+    $('cardhead').textContent = m === 'title' ? 'They don’t know you’re here' : over ? 'You’re one of them now' : 'Paused';
+    $('cardtext').textContent = m === 'title' ? 'Sneak into five houses, live in the walls, and watch the families on their own cameras. Something is wrong with some of them.'
+      : over ? `You lasted ${g.level} ${g.level === 1 ? 'night' : 'nights'}, hid in ${g.saved} ${g.saved === 1 ? 'house' : 'houses'} and scored ${g.score.toLocaleString()}.`
         : 'Everyone is perfectly calm. Take your time.';
     $('go').textContent = m === 'title' ? 'Start' : over ? 'Play again' : 'Resume';
     $('go').focus({ preventScroll: true });
@@ -278,7 +292,8 @@
 
   // Field guide pictures use the same sprites as the game.
   const GUIDE = {
-    frog: (k) => S.frog(k), phrog: (k) => S.frog(k, 'copy'), pod: (k) => S.pod(k, 0.9),
+    frog: (k) => S.frog(k), copy: (k) => S.frog(k, 'copy'),
+    camera: (k) => { k.scale(0.36, 0.36); k.translate(-1.25, -1); S.feed(k, { hidden: true, doubt: 0, turned: 0, pod: { age: 0.55 } }, '', 1); }, pod: (k) => S.pod(k, 0.9),
     coffee: (k) => S.coffee(k, 1), raft: (k) => { k.translate(-0.5, -0.5); S.raft(k, 1, 'open', 0); },
     truck: (k) => { k.scale(0.36, 0.36); k.translate(-1.4, -0.5); S.vehicle(k, 'truck', 2.8, 0, false, 0); },
   };
@@ -295,7 +310,7 @@
   hot?.snapshot?.(() => (mode === 'title' ? {} : { g, over: mode === 'over' }));
   function start(saved) {
     size();
-    if (saved?.g?.p) { g = saved.g; show(saved.over ? 'over' : 'paused'); } else show('title');
+    if (saved?.g?.houses) { g = saved.g; show(saved.over ? 'over' : 'paused'); } else show('title');
     draw(); hud();
     requestAnimationFrame(frame);
   }

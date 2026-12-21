@@ -6,7 +6,7 @@ const run = (g, s) => { for (let i = 0; i < s * 60; i++) G.step(g, DT); };
 const quiet = () => { // a game with an empty road, so a test controls everything in it
   const g = G.newGame(3);
   for (const l of g.lanes) if (l.row > 6) l.items = [];
-  g.dropIn = g.coffeeIn = g.bedPodIn = 1e9;
+  g.dropIn = g.coffeeIn = g.cellarPodIn = 1e9;
   return g;
 };
 const put = (g, x, row) => Object.assign(g.p, { x, row, fx: x, frow: row, t: 1 });
@@ -15,63 +15,66 @@ test('running out of wakefulness costs a life and leaves a copy', () => {
   const g = quiet();
   run(g, 34.2);
   assert.equal(g.cause, 'asleep');
-  assert.equal(g.phrogs.length, 1);
+  assert.equal(g.copies.length, 1);
   run(g, 2);
   assert.equal(g.lives, 2);
   assert.equal(g.state, 'play');
 });
 
-test('phrogs ignore a still frog but scream at a hop in their gaze', () => {
+test('copies ignore a still frog but scream at a hop in their gaze', () => {
   const g = quiet();
   put(g, 6, 6);
-  g.phrogs = [{ x: 3.5, row: 6, dir: 1, wait: 0 }];
+  g.copies = [{ x: 3.5, row: 6, dir: 1, wait: 0 }];
   run(g, 8);
   assert.equal(g.state, 'play', 'walked past a still frog');
   assert.equal(g.alarm, 0);
-  g.phrogs = [{ x: 4, row: 6, dir: 1, wait: 0 }];
+  g.copies = [{ x: 4, row: 6, dir: 1, wait: 0 }];
   G.hop(g, 'right');
   assert.ok(g.alarm > 0);
   run(g, 2);
   assert.equal(g.cause, 'snatched');
 });
 
-test('a hop behind a phrog goes unseen', () => {
+test('a hop behind a copy goes unseen', () => {
   const g = quiet();
   put(g, 6, 6);
-  g.phrogs = [{ x: 8, row: 6, dir: 1, wait: 0 }];
+  g.copies = [{ x: 8, row: 6, dir: 1, wait: 0 }];
   G.hop(g, 'left');
   assert.equal(g.alarm, 0);
 });
 
-test('a ripe bed pod steals the sleeper; kicking it first saves them', () => {
+test('a ripe cellar pod takes the house; clearing it first saves it', () => {
   const g = quiet();
-  g.beds[2].frog = true;
-  g.beds[2].pod = { age: 0.999 };
+  g.houses[2].hidden = true;
+  g.houses[2].pod = { age: 0.999 };
   run(g, 0.5);
-  assert.equal(g.beds[2].frog, false);
-  assert.equal(g.phrogs.length, 1);
-  g.beds[1].frog = true;
-  g.beds[1].pod = { age: 0.5 };
+  assert.equal(g.houses[2].hidden, false);
+  assert.ok(g.houses[2].turned > 0);
+  put(g, 6, 1);
+  assert.equal(G.hop(g, 'up'), false, 'a taken house is shut');
+  assert.equal(g.copies.length, 1);
+  g.houses[1].hidden = true;
+  g.houses[1].pod = { age: 0.5 };
   put(g, 3, 1);
   G.hop(g, 'up');
-  assert.equal(g.beds[1].pod, null);
-  assert.equal(g.beds[1].frog, true);
+  assert.equal(g.houses[1].pod, null);
+  assert.equal(g.houses[1].hidden, true);
 });
 
 test('a dropped pod hatches unless squashed', () => {
   const g = quiet();
   g.pods = [{ x: 6, row: 6, age: 0 }, { x: 9, row: 6, age: 0.99 }];
   run(g, 0.5);
-  assert.equal(g.phrogs.length, 1);
-  g.phrogs = [];
+  assert.equal(g.copies.length, 1);
+  g.copies = [];
   put(g, 6, 7);
   G.hop(g, 'up');
   assert.equal(g.pods.length, 0);
 });
 
-test('filling all five beds starts the next night', () => {
+test('hiding in all five houses starts the next night', () => {
   const g = quiet();
-  g.beds.forEach((b, i) => { b.frog = i !== 2; });
+  g.houses.forEach((b, i) => { b.hidden = i !== 2; });
   put(g, 6, 1);
   G.hop(g, 'up');
   assert.equal(g.state, 'clear');
@@ -80,7 +83,17 @@ test('filling all five beds starts the next night', () => {
   assert.equal(g.state, 'play');
 });
 
-// Search over real play: every bed must be reachable, hazards and all.
+test('three slip-ups and the owners find you', () => {
+  const g = quiet();
+  g.houses[2].hidden = true;
+  put(g, 6, 1);
+  G.hop(g, 'up'); G.hop(g, 'up');
+  assert.equal(g.houses[2].hidden, true);
+  G.hop(g, 'up');
+  assert.equal(g.houses[2].hidden, false);
+});
+
+// Search over real play: every house must be reachable, hazards and all.
 function solve(g0) {
   let front = [g0];
   for (let depth = 0; depth < 160; depth++) {
@@ -110,6 +123,6 @@ for (const level of [1, 4, 9]) test('night ' + level + ' can be won', () => {
   while (g.state !== 'clear') {
     g = solve(g);
     assert.ok(g, 'stuck on trip ' + trips);
-    assert.ok(++trips < 25, 'beds are lost faster than they fill');
+    assert.ok(++trips < 25, 'houses are lost faster than they fill');
   }
 });

@@ -1,13 +1,15 @@
 // Phrogger rules. No DOM in here: a game is one plain JSON object, advanced by step().
-// Units are tiles and seconds. Row 0 is the top (beds), row 12 is the start.
+// Units are tiles and seconds. Row 0 is the top (houses), row 12 is the start.
 (function (root) {
   const COLS = 13, ROWS = 13, MEDIAN = 6, START = 12;
-  const BEDS = [0, 3, 6, 9, 12];
+  const HOUSES = [0, 3, 6, 9, 12];
   const HOP = 0.11;         // seconds per hop
   const ALARM = 4;          // seconds a scream lasts
   const SCREAM = 0.5;       // head start before screamers give chase
-  const GAZE = 3;           // how many tiles ahead a phrog can see
-  const MAX_THREATS = 4;    // phrogs plus unhatched median pods
+  const GAZE = 3;           // how many tiles ahead a copy can see
+  const DOUBT = 0.34;       // suspicion per slip-up; at 1 the owners find you
+  const TURNED = 10;        // seconds a taken-over house stays shut
+  const MAX_THREATS = 4;    // copies plus unhatched median pods
   const RAFT = { shut: 4.4, shake: 1.3, open: 1.4 };
 
   const LANES = [
@@ -38,8 +40,8 @@
     return {
       speed: Math.min(1 + k * 0.1, 1.8),
       awake: Math.max(34 - k * 2, 22),      // seconds from wide awake to asleep
-      bedPodEvery: Math.max(15 - k, 8),
-      bedPodGrow: Math.max(24 - k * 2, 13),
+      cellarPodEvery: Math.max(15 - k, 8),
+      cellarPodGrow: Math.max(24 - k * 2, 13),
       dropEvery: Math.max(12 - k, 6),
       podGrow: Math.max(11 - k * 0.5, 7),
     };
@@ -75,17 +77,17 @@
   function startLevel(g) {
     const r = rules(g.level);
     g.lanes = buildLanes(g);
-    g.beds = BEDS.map((x) => ({ x, frog: false, pod: null }));
+    g.houses = HOUSES.map((x) => ({ x, hidden: false, pod: null, doubt: 0, turned: 0 }));
     g.pods = [];
-    g.phrogs = [];
+    g.copies = [];
     g.coffee = null;
     g.alarm = 0;
-    g.bedPodIn = r.bedPodEvery;
+    g.cellarPodIn = r.cellarPodEvery;
     g.dropIn = r.dropEvery * 0.6;
     g.coffeeIn = 9;
     g.state = 'play';
     // From the second night on, one of them is already in town.
-    if (g.level > 1) addPhrog(g, 1, MEDIAN);
+    if (g.level > 1) addCopy(g, 1, MEDIAN);
     spawn(g, 100);
   }
 
@@ -97,9 +99,9 @@
     g.state = 'play';
   }
 
-  function addPhrog(g, x, row) {
-    if (g.phrogs.length >= MAX_THREATS) return;
-    g.phrogs.push({ x: clamp(x, 0, COLS - 1), row, dir: x < 6 ? 1 : -1, wait: 0 });
+  function addCopy(g, x, row) {
+    if (g.copies.length >= MAX_THREATS) return;
+    g.copies.push({ x: clamp(x, 0, COLS - 1), row, dir: x < 6 ? 1 : -1, wait: 0 });
   }
 
   function emit(g, type, x, row) { g.events.push({ type, x, row }); }
@@ -131,8 +133,17 @@
     emit(g, cause, g.p.x, g.p.row);
     // Fall asleep or get caught, and a copy of you stays behind.
     if (cause === 'asleep' || cause === 'snatched') {
-      addPhrog(g, g.p.x, g.p.row >= MEDIAN && g.p.row < START ? MEDIAN : START);
+      addCopy(g, g.p.x, g.p.row >= MEDIAN && g.p.row < START ? MEDIAN : START);
     }
+  }
+
+  function suspect(g, h) { // the owners heard something
+    h.doubt += DOUBT;
+    if (h.doubt < 1) return;
+    h.doubt = 0;
+    h.hidden = false;
+    h.pod = null;
+    emit(g, 'evicted', h.x, 0);
   }
 
   function sees(f, x, row) {
@@ -157,18 +168,18 @@
     }
 
     if (row === 0) {
-      const bed = g.beds.find((b) => Math.abs(b.x - x) <= 0.65);
-      if (!bed) { emit(g, 'bump', x, 1); return false; }
-      if (bed.frog) {
-        if (bed.pod) { bed.pod = null; add(g, 150); emit(g, 'squash', bed.x, 0); }
-        else emit(g, 'bump', x, 1);
+      const house = g.houses.find((b) => Math.abs(b.x - x) <= 0.65);
+      if (!house || house.turned > 0) { emit(g, 'bump', x, 1); return false; }
+      if (house.hidden) {
+        if (house.pod) { house.pod = null; add(g, 150); emit(g, 'squash', house.x, 0); }
+        else { emit(g, 'bump', x, 1); suspect(g, house); } // thumping on your own roof
         return false;
       }
-      bed.frog = true;
+      house.hidden = true;
       g.saved++;
       add(g, 200 + Math.round(g.awake) * 2);
-      emit(g, 'home', bed.x, 0);
-      if (g.beds.every((b) => b.frog)) {
+      emit(g, 'home', house.x, 0);
+      if (g.houses.every((b) => b.hidden)) {
         add(g, 1000);
         g.state = 'clear';
         g.timer = 2.6;
@@ -184,11 +195,12 @@
     const pod = g.pods.findIndex((d) => d.row === row && Math.abs(d.x - x) < 0.6);
     if (pod >= 0) { g.pods.splice(pod, 1); add(g, 50); emit(g, 'squash', x, row); }
 
-    if (!g.alarm && g.phrogs.some((f) => sees(f, ox, orow) || sees(f, x, row))) {
+    if (!g.alarm && g.copies.some((f) => sees(f, ox, orow) || sees(f, x, row))) {
       g.alarm = ALARM + SCREAM;
       emit(g, 'scream', x, row);
+      for (const h of g.houses) if (h.hidden) suspect(g, h);
     }
-    if (g.phrogs.some((f) => f.row === row && Math.abs(f.x - x) < 0.6)) die(g, 'snatched');
+    if (g.copies.some((f) => f.row === row && Math.abs(f.x - x) < 0.6)) die(g, 'snatched');
     return true;
   }
 
@@ -205,9 +217,9 @@
     }
   }
 
-  function movePhrogs(g, dt) {
+  function moveCopies(g, dt) {
     const chasing = g.alarm > 0 && g.alarm < ALARM;
-    for (const f of g.phrogs) {
+    for (const f of g.copies) {
       if (g.alarm > 0) {
         if (f.row === g.p.row) {
           f.dir = g.p.x >= f.x ? 1 : -1;
@@ -219,41 +231,45 @@
       f.x += f.dir * 0.9 * dt;
       if (f.x <= 0 || f.x >= COLS - 1) { f.x = clamp(f.x, 0, COLS - 1); f.wait = 0.8; }
     }
-    if (chasing && g.phrogs.some((f) => f.row === g.p.row && Math.abs(f.x - g.p.x) < 0.55)) die(g, 'snatched');
+    if (chasing && g.copies.some((f) => f.row === g.p.row && Math.abs(f.x - g.p.x) < 0.55)) die(g, 'snatched');
   }
 
   function growPods(g, dt) {
     const r = rules(g.level);
     for (const d of g.pods) d.age += dt / r.podGrow;
     for (const d of g.pods.filter((q) => q.age >= 1)) {
-      addPhrog(g, d.x, d.row);
+      addCopy(g, d.x, d.row);
       emit(g, 'hatch', d.x, d.row);
     }
     g.pods = g.pods.filter((q) => q.age < 1);
 
-    for (const b of g.beds) {
+    for (const b of g.houses) {
+      b.doubt = Math.max(0, b.doubt - dt / 60);
+      b.turned = Math.max(0, b.turned - dt);
       if (!b.pod) continue;
-      b.pod.age += dt / r.bedPodGrow;
-      if (b.pod.age >= 1) { // the sleeper is replaced: that bed has to be filled again
+      b.pod.age += dt / r.cellarPodGrow;
+      if (b.pod.age >= 1) { // the family is replaced, and you have to get out
         b.pod = null;
-        b.frog = false;
-        addPhrog(g, b.x, MEDIAN);
+        b.hidden = false;
+        b.doubt = 0;
+        b.turned = TURNED;
+        addCopy(g, b.x, MEDIAN);
         emit(g, 'lost', b.x, 0);
       }
     }
-    g.bedPodIn -= dt;
-    if (g.bedPodIn <= 0) {
-      const open = g.beds.filter((b) => b.frog && !b.pod);
+    g.cellarPodIn -= dt;
+    if (g.cellarPodIn <= 0) {
+      const open = g.houses.filter((b) => b.hidden && !b.pod);
       if (open.length) {
         const b = pick(g, open);
         b.pod = { age: 0 };
-        emit(g, 'podbed', b.x, 0);
-        g.bedPodIn = r.bedPodEvery;
+        emit(g, 'podhouse', b.x, 0);
+        g.cellarPodIn = r.cellarPodEvery;
       }
     }
 
     g.dropIn -= dt;
-    if (g.dropIn <= 0 && g.pods.length + g.phrogs.length < MAX_THREATS) {
+    if (g.dropIn <= 0 && g.pods.length + g.copies.length < MAX_THREATS) {
       const lane = g.lanes.find((l) => l.kind === 'truck');
       const truck = lane.items.find((i) => i.x > 0 && i.x < COLS - lane.len);
       const x = truck && Math.round(truck.x + 1.6);
@@ -311,7 +327,7 @@
       if (l.items.some((i) => p.x + 0.78 > i.x + 0.08 && p.x + 0.22 < i.x + l.len - 0.08)) return die(g, 'splat');
     }
 
-    movePhrogs(g, dt);
+    moveCopies(g, dt);
     if (g.state !== 'play') return;
     growPods(g, dt);
     brew(g, dt);
@@ -321,6 +337,6 @@
     if (p.t >= 1 && p.next) { const d = p.next; p.next = null; hop(g, d); }
   }
 
-  const api = { COLS, ROWS, MEDIAN, START, BEDS, GAZE, newGame, step, hop, moveLanes, raftState, rules, spawn, addPhrog };
+  const api = { COLS, ROWS, MEDIAN, START, HOUSES, GAZE, newGame, step, hop, moveLanes, raftState, rules, spawn, addCopy };
   if (typeof module !== 'undefined') module.exports = api; else root.Phrogger = api;
 })(this);
